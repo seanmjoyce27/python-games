@@ -5,29 +5,48 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ game.display_name }} - Code Editor</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@400;600&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/theme/monokai.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
 </head>
 
-<body>
+<body class="game-page">
     <div class="game-container">
         <header class="game-header">
-            <a href="/" class="back-btn">← Back</a>
-            <h1>{{ game.display_name }}</h1>
+            <a href="/" class="back-btn" id="backLink" title="Back to all games">
+                <span aria-hidden="true">←</span><span class="back-label">Games</span>
+            </a>
+            <div class="title-block">
+                <h1>{{ game.display_name }}</h1>
+                <div class="game-progress-container" title="Missions completed">
+                    <div class="progress-bar-outer">
+                        <div id="progressBarInner" class="progress-bar-inner" style="width: 0%;"></div>
+                    </div>
+                    <span id="progressText" class="progress-label">0/0 Missions</span>
+                </div>
+            </div>
             <div class="header-actions">
+                <span id="saveStatus" aria-live="polite"></span>
                 <button id="missionsBtn" class="btn-missions">
-                    🎯 Missions
+                    <span aria-hidden="true">🎯</span> Missions
                     <span id="missionBadge" class="mission-badge" style="display: none;">0</span>
                 </button>
-                <span id="saveStatus"></span>
-                <button id="sandboxBtn" class="btn-secondary">🧪 Sandbox</button>
-                <button id="pairModeBtn" class="btn-secondary">👥 Solo</button>
-                <button id="shareBtn" class="btn-secondary">📸 Share</button>
-                <button id="soundBtn" class="btn-secondary">🔊 Sound</button>
-                <button id="historyBtn" class="btn-secondary">📜 History</button>
-                <button id="resetBtn" class="btn-secondary">🔄 Reload from Source</button>
-                <button id="saveBtn" class="btn-primary">💾 Save Checkpoint</button>
+                <button id="saveBtn" class="btn-ghost" title="Save a named checkpoint">💾 <span class="hide-sm">Save</span></button>
+                <div class="more-menu">
+                    <button id="moreBtn" class="btn-ghost" aria-haspopup="true" aria-expanded="false" title="More tools">⋯ <span class="hide-sm">More</span></button>
+                    <div id="moreMenu" class="more-menu-list" role="menu" hidden>
+                        <button id="historyBtn" class="menu-item" role="menuitem">📜 History</button>
+                        <button id="shareBtn" class="menu-item" role="menuitem">📸 Share</button>
+                        <button id="sandboxBtn" class="menu-item" role="menuitem">🧪 Sandbox</button>
+                        <button id="pairModeBtn" class="menu-item" role="menuitem">👥 Solo</button>
+                        <button id="soundBtn" class="menu-item" role="menuitem">🔊 Sound</button>
+                        <button id="shortcutsBtn" class="menu-item" role="menuitem">⌨️ Shortcuts</button>
+                        <div class="menu-sep"></div>
+                        <button id="resetBtn" class="menu-item danger" role="menuitem">🔄 Reload from Source</button>
+                    </div>
+                </div>
             </div>
         </header>
 
@@ -40,7 +59,7 @@
                     <div class="error-banner-message" id="syntaxErrorMessage"></div>
                 </div>
             </div>
-            <button id="closeSyntaxError" class="btn-close-small">×</button>
+            <button id="closeSyntaxError" class="btn-close-small" aria-label="Close">×</button>
         </div>
 
         <!-- Active Mission Banner -->
@@ -55,27 +74,17 @@
             <div class="active-mission-actions">
                 <button id="showHintsBannerBtn" class="btn-hint-small">💡 Hints</button>
                 <button id="validateBannerBtn" class="btn-check-small">✓ Check Mission</button>
-                <button id="closeMissionBanner" class="btn-close-small">×</button>
+                <button id="closeMissionBanner" class="btn-close-small" aria-label="Close">×</button>
             </div>
         </div>
 
-        <div class="game-progress-container">
-            <div class="progress-label">
-                <span>Game Progress</span>
-                <span id="progressText">0/0 Missions</span>
-            </div>
-            <div class="progress-bar-outer">
-                <div id="progressBarInner" class="progress-bar-inner" style="width: 0%;"></div>
-            </div>
-        </div>
-
-        <div class="workspace">
-            <div class="editor-panel">
+        <div class="workspace" id="workspace">
+            <section class="editor-panel">
                 <div class="panel-header">
-                    <h3>Your Code</h3>
+                    <div class="file-tab"><span class="file-dot"></span>{{ game.name }}.py</div>
                     <div class="game-controls">
-                        <button id="runBtn" class="btn-run">▶ Run Code</button>
-                        <button id="runCheckBtn" class="btn-success" style="display: none;">▶ Run & Check Mission</button>
+                        <button id="runBtn" class="btn-run" title="Run (Ctrl/⌘ + Enter)">▶ Run <kbd>⌘↵</kbd></button>
+                        <button id="runCheckBtn" class="btn-success" style="display: none;" title="Run & Check (Ctrl/⌘ + Enter)">▶ Run & Check <kbd>⌘↵</kbd></button>
                     </div>
                 </div>
                 <div id="basicsCoach" class="basics-coach" style="display: none;" aria-live="polite">
@@ -104,29 +113,78 @@
                 </div>
                 <div id="gameError" class="error-message"></div>
                 <div id="syntaxRescue" class="syntax-rescue" style="display: none;"></div>
-                <textarea id="codeEditor">{{ game.template_code }}</textarea>
+                <div class="editor-wrap">
+                    <textarea id="codeEditor">{{ game.template_code }}</textarea>
+                </div>
                 <div class="editor-footer">
                     <span id="lineCount"></span>
+                    <span id="cursorPos" class="cursor-pos"></span>
                     <div id="syntaxStatus" class="syntax-status">
                         <span class="status-icon">✓</span>
                         <span class="status-text">Syntax OK</span>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <div class="game-panel">
+            <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" title="Drag to resize"></div>
+
+            <section class="game-panel">
                 <div class="panel-header">
-                    <h3>Game Preview</h3>
+                    <div class="stage-status">
+                        <span id="stateDot" class="state-dot"></span>
+                        <span id="stateLabel">Ready</span>
+                        <span id="fpsChip" class="fps-chip" hidden>60 fps</span>
+                    </div>
                     <div class="game-controls">
-                        <button id="playAgainBtn" class="btn-play-again" style="display: none;">🔄 Play Again</button>
-                        <button id="stopBtn" class="btn-stop" style="display: none;">⏹ Stop</button>
+                        <button id="pauseBtn" class="btn-icon" title="Pause (Esc)" disabled>⏸</button>
+                        <button id="playAgainBtn" class="btn-icon" title="Restart (Enter after game over)" disabled>↻</button>
+                        <button id="stopBtn" class="btn-icon" title="Stop" disabled>⏹</button>
+                        <button id="fullscreenBtn" class="btn-icon" title="Fullscreen">⛶</button>
                     </div>
                 </div>
-                <div id="gameCanvas">
-                    <canvas id="canvas" width="600" height="700"></canvas>
-                    <div id="gameOutput"></div>
+                <div id="gameCanvas" class="stage" data-state="idle">
+                    <canvas id="canvas" width="600" height="700" tabindex="0" aria-label="Game screen"></canvas>
+                    <div class="stage-overlay overlay-idle">
+                        <button id="stageRunBtn" class="stage-play" aria-label="Run game">▶</button>
+                        <div class="overlay-title" id="idleTitle">Loading Python…</div>
+                        <div class="overlay-sub">Press <kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd> any time to run your code</div>
+                    </div>
+                    <div class="stage-overlay overlay-paused">
+                        <div class="overlay-title">Paused</div>
+                        <div class="overlay-sub">Press <kbd>Esc</kbd> or click to keep playing</div>
+                    </div>
+                    <div class="stage-chip chip-over">
+                        <button id="overPlayAgain" class="btn-run">↻ Play Again <kbd>Enter</kbd></button>
+                    </div>
+                    <div class="stage-chip chip-focus" id="focusHint">⌨️ Click the game to control it</div>
                 </div>
+                <div class="console" id="consolePanel">
+                    <div class="console-header">
+                        <span>Output</span>
+                        <button id="clearConsoleBtn" class="btn-link" title="Clear output">Clear</button>
+                    </div>
+                    <div id="gameOutput" class="console-body"></div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div id="toastHost" class="toast-host" aria-live="polite"></div>
+
+    <!-- Shortcuts Modal -->
+    <div id="shortcutsModal" class="modal" style="display: none;">
+        <div class="modal-content shortcuts-modal">
+            <div class="modal-header">
+                <h2>Keyboard Shortcuts</h2>
+                <button id="closeShortcutsBtn" class="close-btn" aria-label="Close">×</button>
             </div>
+            <dl class="shortcut-list">
+                <dt><kbd>⌘/Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Run my code (and check the mission)</dd>
+                <dt><kbd>⌘/Ctrl</kbd> + <kbd>S</kbd></dt><dd>Save a checkpoint</dd>
+                <dt><kbd>Esc</kbd></dt><dd>Pause / resume the game</dd>
+                <dt><kbd>Enter</kbd></dt><dd>Play again after game over</dd>
+                <dt><kbd>⌘/Ctrl</kbd> + <kbd>/</kbd></dt><dd>Comment / uncomment lines</dd>
+            </dl>
         </div>
     </div>
 
@@ -227,7 +285,12 @@
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/codemirror.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/mode/python/python.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/edit/matchbrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/edit/closebrackets.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/selection/active-line.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.2/addon/comment/comment.min.js"></script>
     <script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+    <script src="{{ url_for('static', filename='js/game_runtime.js') }}"></script>
     <script>
         const gameId = {{ game.id }};
         const gameName = {{ game.name|tojson }};
@@ -243,22 +306,83 @@
         // Initialize CodeMirror
         editor = CodeMirror.fromTextArea(document.getElementById('codeEditor'), {
             mode: 'python',
-            theme: 'monokai',
+            theme: 'builder',
             lineNumbers: true,
             indentUnit: 4,
             tabSize: 4,
             indentWithTabs: false,
-            lineWrapping: true
+            lineWrapping: false,
+            matchBrackets: true,
+            autoCloseBrackets: true,
+            styleActiveLine: true,
+            extraKeys: {
+                // Tab inserts 4 spaces (kids hit Tab expecting indentation, not a tab char)
+                Tab: (cm) => cm.somethingSelected()
+                    ? cm.indentSelection('add')
+                    : cm.replaceSelection('    ', 'end'),
+                'Shift-Tab': (cm) => cm.indentSelection('subtract'),
+                'Cmd-Enter': () => triggerRun(),
+                'Ctrl-Enter': () => triggerRun(),
+                'Cmd-S': () => document.getElementById('saveBtn').click(),
+                'Ctrl-S': () => document.getElementById('saveBtn').click(),
+                'Cmd-/': 'toggleComment',
+                'Ctrl-/': 'toggleComment'
+            }
         });
 
         editor.on('change', () => {
             const lines = editor.lineCount();
             document.getElementById('lineCount').textContent = `${lines} lines`;
-            
+            clearErrorLine();
+
             // Debounced syntax check
             clearTimeout(window.syntaxTimeout);
-            window.syntaxTimeout = setTimeout(checkSyntax, 1000);
+            window.syntaxTimeout = setTimeout(checkSyntax, 700);
         });
+
+        editor.on('cursorActivity', () => {
+            const pos = editor.getCursor();
+            document.getElementById('cursorPos').textContent = `Ln ${pos.line + 1}, Col ${pos.ch + 1}`;
+        });
+
+        // ===== Toasts (replace blocking alert() popups) =====
+        function toast(message, kind = 'info', duration = 3200) {
+            const host = document.getElementById('toastHost');
+            const el = document.createElement('div');
+            el.className = `toast toast-${kind}`;
+            el.textContent = message;
+            host.appendChild(el);
+            requestAnimationFrame(() => el.classList.add('show'));
+            setTimeout(() => {
+                el.classList.remove('show');
+                setTimeout(() => el.remove(), 300);
+            }, duration);
+        }
+
+        // ===== Error line highlighting =====
+        let errorLineHandle = null;
+        let errorWidget = null;
+        function clearErrorLine() {
+            if (errorLineHandle !== null) {
+                editor.removeLineClass(errorLineHandle, 'background', 'cm-error-line');
+                errorLineHandle = null;
+            }
+            if (errorWidget) {
+                errorWidget.clear();
+                errorWidget = null;
+            }
+        }
+        function markErrorLine(lineNumber, info) {
+            clearErrorLine();
+            if (!lineNumber || lineNumber < 1 || lineNumber > editor.lineCount()) return;
+            const idx = lineNumber - 1;
+            errorLineHandle = editor.addLineClass(idx, 'background', 'cm-error-line');
+            const node = document.createElement('div');
+            node.className = 'cm-error-widget';
+            node.innerHTML = `<strong>${escapeHtml(info.title)}</strong> — ${escapeHtml(info.tip)}`;
+            errorWidget = editor.addLineWidget(idx, node, { coverGutter: false, noHScroll: true });
+            editor.scrollIntoView({ line: idx, ch: 0 }, 120);
+        }
 
         async function checkSyntax() {
             if (!pyodide) return;
@@ -295,19 +419,8 @@
         }
 
         function playTone(type = 'success') {
-            if (!soundEnabled || !window.AudioContext) return;
-            const context = new AudioContext();
-            const oscillator = context.createOscillator();
-            const gain = context.createGain();
-            oscillator.connect(gain);
-            gain.connect(context.destination);
-            oscillator.frequency.value = type === 'success' ? 660 : 180;
-            oscillator.type = 'sine';
-            gain.gain.setValueAtTime(0.001, context.currentTime);
-            gain.gain.exponentialRampToValueAtTime(0.08, context.currentTime + 0.02);
-            gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.18);
-            oscillator.start();
-            oscillator.stop(context.currentTime + 0.2);
+            if (!soundEnabled || typeof runtime === 'undefined') return;
+            runtime.sound.play(type === 'success' ? 'powerup' : 'wall');
         }
 
         function renderSyntaxRescue(errorMsg) {
@@ -370,16 +483,20 @@
 
         // Initialize Pyodide
         async function initPyodide() {
-            document.getElementById('gameOutput').innerHTML = '<p class="loading">⏳ Loading Python environment (this may take a minute)...</p>';
+            consoleWrite('⏳ Loading Python (first time can take a few seconds)…', 'muted');
             try {
                 pyodide = await loadPyodide();
-                document.getElementById('gameOutput').innerHTML = `
-                    <p class="success">✓ Python is ready!</p>
-                    <p class="info">Click "▶ Run Code" to execute your Python code.</p>
-                    <p class="info">Add print() statements to see output here!</p>
-                `;
+                pyodide.setStdout({ batched: (text) => consoleWrite(text, 'out') });
+                pyodide.setStderr({ batched: (text) => consoleWrite(text, 'err') });
+                runtime.setPyodide(pyodide);
+                consoleClear();
+                consoleWrite('✓ Python is ready! Press ▶ Run to play.', 'ok');
+                document.getElementById('idleTitle').textContent = 'Press Run to play';
+                updateStageUi(runtime.state);
+                checkSyntax();
             } catch (error) {
-                document.getElementById('gameOutput').innerHTML = '<p class="error">❌ Error loading Python: ' + error.message + '</p>';
+                consoleWrite('❌ Error loading Python: ' + error.message, 'err');
+                document.getElementById('idleTitle').textContent = 'Python failed to load — refresh the page';
             }
         }
 
@@ -447,7 +564,7 @@
                 }
             } catch (error) {
                 console.error('Sync error:', error);
-                alert('Failed to sync updates.');
+                toast('Failed to sync updates.', 'error');
             }
         }
 
@@ -533,6 +650,7 @@
         document.getElementById('soundBtn').addEventListener('click', () => {
             soundEnabled = !soundEnabled;
             localStorage.setItem('soundEnabled', String(soundEnabled));
+            if (typeof runtime !== 'undefined') runtime.sound.enabled = soundEnabled;
             updateToolbarModes();
             playTone('success');
         });
@@ -567,267 +685,235 @@
 
         updateToolbarModes();
 
-        // Run Python code
-        document.getElementById('runBtn').addEventListener('click', async () => {
-            if (!pyodide) {
-                alert('Python is still loading. Please wait...');
-                return;
-            }
+        // ===== Game runtime =====
+        const stageEl = document.getElementById('gameCanvas');
+        const consoleEl = document.getElementById('gameOutput');
+        let lastStdoutAt = 0;
 
-            const code = editor.getValue();
-            const output = document.getElementById('gameOutput');
+        function consoleWrite(text, kind = 'out') {
+            const line = document.createElement('div');
+            line.className = `console-line console-${kind}`;
+            line.textContent = text;
+            consoleEl.appendChild(line);
+            // Keep the console light even if a game prints every frame
+            while (consoleEl.childElementCount > 400) consoleEl.firstElementChild.remove();
+            consoleEl.scrollTop = consoleEl.scrollHeight;
+        }
+
+        function consoleClear() {
+            consoleEl.innerHTML = '';
+        }
+
+        const runtime = new GameRuntime({
+            canvas: document.getElementById('canvas'),
+            stage: stageEl,
+            gameName,
+            userId,
+            isEditorFocused: () => editor.hasFocus(),
+            onRuntimeError: (err) => showPythonError(err, true),
+            onStateChange: (state, info) => updateStageUi(state, info)
+        });
+        runtime.sound.enabled = soundEnabled;
+
+        function updateStageUi(state, info = {}) {
+            const labels = {
+                idle: pyodide ? 'Ready' : 'Loading Python…',
+                running: 'Playing',
+                paused: 'Paused',
+                over: 'Game over',
+                crashed: 'Crashed'
+            };
+            document.getElementById('stateLabel').textContent = labels[state] || state;
+            document.getElementById('stateDot').dataset.state = state;
+            const live = state === 'running' || state === 'paused' || state === 'over';
+            document.getElementById('pauseBtn').disabled = !(state === 'running' || state === 'paused');
+            document.getElementById('pauseBtn').textContent = state === 'paused' ? '▶' : '⏸';
+            document.getElementById('stopBtn').disabled = !live;
+            document.getElementById('playAgainBtn').disabled = !(live || state === 'crashed');
+            const fps = document.getElementById('fpsChip');
+            fps.hidden = state !== 'running';
+            if (info.fps) fps.textContent = `${info.fps} fps`;
+        }
+
+        function showPythonError(err, isRuntime) {
+            const info = explainPythonError(err);
+            const where = info.line ? `line ${info.line}` : 'your code';
+            const fnText = info.fn && info.fn !== '<module>' ? ` (inside ${info.fn}())` : '';
+            consoleWrite(`${info.type} on ${where}${fnText}: ${info.detail}`, 'err');
+
             const errorDiv = document.getElementById('gameError');
+            errorDiv.innerHTML = `
+                <div class="error-card">
+                    <div class="error-card-head">
+                        <span class="error-emoji">${isRuntime ? '💥' : '🧩'}</span>
+                        <div>
+                            <div class="error-card-title">${escapeHtml(info.title)}</div>
+                            <div class="error-card-sub">${escapeHtml(info.type)} on ${escapeHtml(where)}${escapeHtml(fnText)}</div>
+                        </div>
+                        ${info.line ? `<button type="button" class="btn-link" id="jumpToErrorBtn">Show line ${info.line}</button>` : ''}
+                        <button type="button" class="btn-close-small" id="dismissErrorBtn" aria-label="Dismiss">×</button>
+                    </div>
+                    <p class="error-card-tip">${escapeHtml(info.tip)}</p>
+                    <details><summary>Python's exact message</summary><pre>${escapeHtml(info.detail || info.raw)}</pre></details>
+                </div>`;
+            const jump = document.getElementById('jumpToErrorBtn');
+            if (jump) jump.addEventListener('click', () => {
+                editor.setCursor({ line: info.line - 1, ch: 0 });
+                editor.focus();
+            });
+            document.getElementById('dismissErrorBtn').addEventListener('click', () => {
+                errorDiv.innerHTML = '';
+                clearErrorLine();
+            });
 
-            output.innerHTML = '<p class="loading">Running your code...</p>';
-            errorDiv.textContent = '';
+            markErrorLine(info.line, info);
 
-            // Hide syntax error banner when running new code
-            document.getElementById('syntaxErrorBanner').style.display = 'none';
-
-            try {
-                // Setup Canvas Context for global access
-                const canvas = document.getElementById('canvas');
-                const ctx = canvas.getContext('2d');
-
-                // Keyboard state tracking
-                window.keysPressed = {};
-                window.lastKeyPressed = '';
-
-                // Setup keyboard listeners
-                window.addEventListener('keydown', (e) => {
-                    // Don't track keys if user is typing in the code editor
-                    const isTypingInEditor = document.activeElement.classList.contains('CodeMirror-code') ||
-                        document.activeElement.closest('.CodeMirror');
-
-                    if (!isTypingInEditor) {
-                        window.keysPressed[e.key] = true;
-                        window.lastKeyPressed = e.key;
-                        // Prevent arrow keys and space from scrolling only when not in editor
-                        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
-                            e.preventDefault();
-                        }
-                    }
-                });
-
-                window.addEventListener('keyup', (e) => {
-                    const isTypingInEditor = document.activeElement.classList.contains('CodeMirror-code') ||
-                        document.activeElement.closest('.CodeMirror');
-                    if (!isTypingInEditor) {
-                        window.keysPressed[e.key] = false;
-                    }
-                });
-
-                // Expose drawing functions to window for Python to access via 'js' module
-                window.clear_screen = function () {
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                };
-
-                window.draw_rect = function (x, y, width, height, color) {
-                    ctx.fillStyle = color;
-                    ctx.fillRect(x, y, width, height);
-                };
-
-                window.draw_circle = function (x, y, radius, color) {
-                    ctx.beginPath();
-                    ctx.arc(x, y, radius, 0, 2 * Math.PI);
-                    ctx.fillStyle = color;
-                    ctx.fill();
-                };
-
-                window.draw_text = function (text, x, y, color, font) {
-                    ctx.fillStyle = color;
-                    ctx.font = font || '20px Arial';
-                    ctx.fillText(text, x, y);
-                };
-
-                // Keyboard helper functions
-                window.is_key_pressed = function (key) {
-                    return window.keysPressed[key] === true;
-                };
-
-                window.get_last_key = function () {
-                    return window.lastKeyPressed;
-                };
-
-                // Game Loop State
-                let gameInterval = null;
-                let requestID = null;
-
-                function stopGame() {
-                    if (requestID) {
-                        cancelAnimationFrame(requestID);
-                        requestID = null;
-                    }
-                    window.clear_screen();
-                    document.getElementById('stopBtn').style.display = 'none';
-                    document.getElementById('playAgainBtn').style.display = 'none';
-                    document.getElementById('runBtn').style.display = 'inline-block';
-                }
-
-                function restartGame() {
-                    // Stop current game loop
-                    if (requestID) {
-                        cancelAnimationFrame(requestID);
-                        requestID = null;
-                    }
-
-                    // Clear canvas
-                    window.clear_screen();
-
-                    // Reset keyboard state
-                    window.keysPressed = {};
-                    window.lastKeyPressed = '';
-
-                    // Hide play again button, show stop button
-                    document.getElementById('playAgainBtn').style.display = 'none';
-                    document.getElementById('stopBtn').style.display = 'inline-block';
-
-                    // Re-run the Python code to reset game state
-                    try {
-                        // Reset stdout
-                        pyodide.runPython(`
-import sys
-from io import StringIO
-sys.stdout = StringIO()
-`);
-
-                        // Re-run user code
-                        pyodide.runPython(code);
-
-                        // Restart game loop
-                        const hasUpdate = pyodide.runPython(" 'update' in globals() ");
-                        const hasDraw = pyodide.runPython(" 'draw' in globals() ");
-
-                        if (hasUpdate || hasDraw) {
-                            function gameLoop() {
-                                try {
-                                    if (hasUpdate) pyodide.runPython("update()");
-                                    if (hasDraw) pyodide.runPython("draw()");
-
-                                    // Check if game is over and show play again button
-                                    const gameOver = pyodide.runPython("game_over if 'game_over' in globals() else False");
-                                    if (gameOver) {
-                                        document.getElementById('playAgainBtn').style.display = 'inline-block';
-                                    }
-
-                                    requestID = requestAnimationFrame(gameLoop);
-                                } catch (error) {
-                                    console.error("Game Loop Error:", error);
-                                    stopGame();
-                                    errorDiv.textContent = "Runtime Error: " + error.message;
-                                }
-                            }
-                            gameLoop();
-                        }
-                    } catch (error) {
-                        errorDiv.textContent = error.message;
-                        output.innerHTML = '<p class="error">Error restarting game</p>';
-                    }
-                }
-
-                document.getElementById('stopBtn').addEventListener('click', stopGame);
-                document.getElementById('playAgainBtn').addEventListener('click', restartGame);
-
-                // Capture print statements
-                pyodide.runPython(`
-import sys
-from io import StringIO
-sys.stdout = StringIO()
-`);
-
-                // Run user code
-                pyodide.runPython(code);
-
-                // Start Game Loop if 'update' or 'draw' are defined in Python
-                const hasUpdate = pyodide.runPython(" 'update' in globals() ");
-                const hasDraw = pyodide.runPython(" 'draw' in globals() ");
-
-                if (hasUpdate || hasDraw) {
-                    document.getElementById('stopBtn').style.display = 'inline-block';
-                    document.getElementById('runBtn').style.display = 'none';
-
-                    function gameLoop() {
-                        try {
-                            if (hasUpdate) pyodide.runPython("update()");
-                            if (hasDraw) pyodide.runPython("draw()");
-
-                            // Check if game is over and show play again button
-                            const gameOver = pyodide.runPython("game_over if 'game_over' in globals() else False");
-                            if (gameOver) {
-                                document.getElementById('playAgainBtn').style.display = 'inline-block';
-                            }
-
-                            requestID = requestAnimationFrame(gameLoop);
-                        } catch (error) {
-                            console.error("Game Loop Error:", error);
-                            stopGame();
-                            errorDiv.textContent = "Runtime Error: " + error.message;
-                        }
-                    }
-
-                    gameLoop();
-                }
-
-                // Get output
-                const stdout = pyodide.runPython('sys.stdout.getvalue()');
-
-                if (stdout) {
-                    output.innerHTML = '<pre>' + stdout + '</pre>';
-                } else if (!hasUpdate && !hasDraw) {
-                    // Only show success message if NOT running a game loop
-                    // (otherwise it flashes quickly before loop starts drawing)
-                    output.innerHTML = `
-                        <p class="success">✓ Code ran successfully!</p>
-                        <p class="info">💡 Tip: Define update() and draw() functions to create a game!</p>
-                    `;
-                }
-
-                document.getElementById('syntaxRescue').style.display = 'none';
-
-            } catch (error) {
-                // Show syntax error banner
+            if (!isRuntime && (info.type === 'SyntaxError' || info.type === 'IndentationError' || info.type === 'TabError')) {
                 const syntaxBanner = document.getElementById('syntaxErrorBanner');
-                const syntaxMessage = document.getElementById('syntaxErrorMessage');
-
-                // Parse error message to make it kid-friendly
-                let errorMsg = error.message;
-
-                // Extract line number if present
-                const lineMatch = errorMsg.match(/line (\d+)/i);
-                if (lineMatch) {
-                    const lineNum = lineMatch[1];
-                    errorMsg = `Error on line ${lineNum}: ${errorMsg}`;
-                }
-
-                // Simplify common Python errors for kids
-                if (errorMsg.includes('SyntaxError')) {
-                    if (errorMsg.includes('invalid syntax')) {
-                        syntaxMessage.textContent = `Check your code for typos, missing colons (:), or incorrect indentation. ${errorMsg}`;
-                    } else if (errorMsg.includes('unexpected EOF')) {
-                        syntaxMessage.textContent = `Your code is incomplete. Make sure all parentheses (), brackets [], and quotes are closed. ${errorMsg}`;
-                    } else {
-                        syntaxMessage.textContent = errorMsg;
-                    }
-                } else if (errorMsg.includes('IndentationError')) {
-                    syntaxMessage.textContent = `Indentation problem! Make sure your code is indented correctly with spaces or tabs. ${errorMsg}`;
-                } else if (errorMsg.includes('NameError')) {
-                    syntaxMessage.textContent = `Variable or function not found. Check your spelling! ${errorMsg}`;
-                } else {
-                    syntaxMessage.textContent = errorMsg;
-                }
-
+                document.getElementById('syntaxErrorMessage').textContent = `${info.title} on ${where}. ${info.tip}`;
                 syntaxBanner.style.display = 'flex';
-                renderSyntaxRescue(error.message);
-                playTone('error');
+                renderSyntaxRescue(info.raw);
+            }
+            playTone('error');
+        }
 
-                // Also show in error div and output
-                errorDiv.textContent = error.message;
-                output.innerHTML = '<p class="error">⚠️ Fix the syntax error shown above, then try running again!</p>';
+        function clearErrors() {
+            document.getElementById('gameError').innerHTML = '';
+            document.getElementById('syntaxErrorBanner').style.display = 'none';
+            document.getElementById('syntaxRescue').style.display = 'none';
+            clearErrorLine();
+        }
 
-                // Scroll to top to show banner
-                window.scrollTo({ top: 0, behavior: 'smooth' });
+        function runCode() {
+            if (!pyodide) {
+                toast('Python is still loading — one moment…', 'info');
+                return false;
+            }
+            clearErrors();
+            consoleClear();
+            const result = runtime.run(editor.getValue());
+            if (!result.ok) {
+                showPythonError(result.error, false);
+                return false;
+            }
+            if (!result.hasLoop) {
+                if (!consoleEl.childElementCount) {
+                    consoleWrite('✓ Code ran successfully!', 'ok');
+                    consoleWrite('Tip: define update() and draw() functions to make a game.', 'muted');
+                }
+            } else {
+                // Hand keyboard control to the game right away
+                document.getElementById('canvas').focus({ preventScroll: true });
+            }
+            return true;
+        }
+
+        function triggerRun() {
+            const runCheckBtn = document.getElementById('runCheckBtn');
+            if (runCheckBtn.style.display !== 'none') runCheckBtn.click();
+            else runCode();
+        }
+
+        document.getElementById('runBtn').addEventListener('click', runCode);
+        document.getElementById('stageRunBtn').addEventListener('click', runCode);
+        document.getElementById('stopBtn').addEventListener('click', () => runtime.stop());
+        document.getElementById('pauseBtn').addEventListener('click', () => runtime.togglePause());
+        document.getElementById('playAgainBtn').addEventListener('click', runCode);
+        document.getElementById('overPlayAgain').addEventListener('click', runCode);
+        runtime.onRestart = runCode;
+        document.getElementById('clearConsoleBtn').addEventListener('click', consoleClear);
+        stageEl.querySelector('.overlay-paused').addEventListener('click', () => runtime.togglePause());
+        document.getElementById('canvas').addEventListener('mousedown', () => {
+            document.getElementById('canvas').focus({ preventScroll: true });
+        });
+        document.getElementById('fullscreenBtn').addEventListener('click', () => {
+            const panel = document.querySelector('.game-panel');
+            if (document.fullscreenElement) document.exitFullscreen();
+            else if (panel.requestFullscreen) panel.requestFullscreen();
+            document.getElementById('canvas').focus({ preventScroll: true });
+        });
+
+        // Show "click the game" hint when the editor has focus during play
+        editor.on('focus', () => stageEl.classList.add('editor-focused'));
+        editor.on('blur', () => stageEl.classList.remove('editor-focused'));
+
+        // Global run shortcut (works outside the editor too)
+        window.addEventListener('keydown', (e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !editor.hasFocus()) {
+                e.preventDefault();
+                triggerRun();
+            }
+            if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S') && !editor.hasFocus()) {
+                e.preventDefault();
+                document.getElementById('saveBtn').click();
             }
         });
+
+        // More menu
+        const moreBtn = document.getElementById('moreBtn');
+        const moreMenu = document.getElementById('moreMenu');
+        function setMoreMenu(open) {
+            moreMenu.hidden = !open;
+            moreBtn.setAttribute('aria-expanded', String(open));
+        }
+        moreBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            setMoreMenu(moreMenu.hidden);
+        });
+        document.addEventListener('click', (e) => {
+            if (!moreMenu.hidden && !moreMenu.contains(e.target)) setMoreMenu(false);
+        });
+        moreMenu.addEventListener('click', (e) => {
+            if (e.target.closest('.menu-item')) setTimeout(() => setMoreMenu(false), 0);
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && !moreMenu.hidden) setMoreMenu(false);
+        });
+
+        document.getElementById('shortcutsBtn').addEventListener('click', () => {
+            document.getElementById('shortcutsModal').style.display = 'flex';
+        });
+        document.getElementById('closeShortcutsBtn').addEventListener('click', () => {
+            document.getElementById('shortcutsModal').style.display = 'none';
+        });
+
+        // Click on a modal backdrop closes it
+        document.querySelectorAll('.modal').forEach(modal => {
+            modal.addEventListener('mousedown', (e) => {
+                if (e.target === modal) modal.style.display = 'none';
+            });
+        });
+
+        // Resizable split between editor and game
+        (function setupSplitter() {
+            const splitter = document.getElementById('splitter');
+            const workspace = document.getElementById('workspace');
+            const saved = parseFloat(localStorage.getItem('editorSplit') || '');
+            if (saved > 20 && saved < 80) workspace.style.setProperty('--split', `${saved}%`);
+            let dragging = false;
+            splitter.addEventListener('pointerdown', (e) => {
+                dragging = true;
+                splitter.setPointerCapture(e.pointerId);
+                document.body.classList.add('resizing');
+            });
+            splitter.addEventListener('pointermove', (e) => {
+                if (!dragging) return;
+                const rect = workspace.getBoundingClientRect();
+                const pct = Math.min(75, Math.max(25, ((e.clientX - rect.left) / rect.width) * 100));
+                workspace.style.setProperty('--split', `${pct}%`);
+                editor.refresh();
+            });
+            const end = () => {
+                if (!dragging) return;
+                dragging = false;
+                document.body.classList.remove('resizing');
+                const val = parseFloat(workspace.style.getPropertyValue('--split'));
+                if (val) localStorage.setItem('editorSplit', String(val));
+                editor.refresh();
+            };
+            splitter.addEventListener('pointerup', end);
+            splitter.addEventListener('pointercancel', end);
+        })();
 
         // History button with pagination for unlimited saves
         let currentOffset = 0;
@@ -936,9 +1022,9 @@ sys.stdout = StringIO()
                 const data = await response.json();
                 editor.setValue(data.code);
                 document.getElementById('historyModal').style.display = 'none';
-                alert('Viewing this version. Click "Save Checkpoint" if you want to keep these changes.');
+                toast('Viewing this version. Save a checkpoint to keep it.', 'info', 4500);
             } catch (error) {
-                alert('Error loading version');
+                toast('Error loading version', 'error');
             }
         }
 
@@ -954,7 +1040,7 @@ sys.stdout = StringIO()
                 document.getElementById('diffContent').textContent = data.diff.join('\n');
                 document.getElementById('diffModal').style.display = 'flex';
             } catch (error) {
-                alert('Error loading diff');
+                toast('Error loading diff', 'error');
             }
         }
 
@@ -977,7 +1063,7 @@ sys.stdout = StringIO()
                     showSaveStatus('Version restored! ✓', 3000);
                 }
             } catch (error) {
-                alert('Error restoring version');
+                toast('Error restoring version', 'error');
             }
         }
 
@@ -1002,11 +1088,11 @@ sys.stdout = StringIO()
                     editor.setValue(data.code);
                     showSaveStatus('Reloaded from source! ✓', 3000);
                 } else {
-                    alert('Error resetting code: ' + (data.error || 'Unknown error'));
+                    toast('Error resetting code: ' + (data.error || 'Unknown error'), 'error');
                 }
             } catch (error) {
                 console.error('Reset error:', error);
-                alert('Error resetting code');
+                toast('Error resetting code', 'error');
             }
         });
 
@@ -1749,7 +1835,7 @@ sys.stdout = StringIO()
                 }
             } catch (error) {
                 console.error('Error starting mission:', error);
-                alert('Failed to start mission');
+                toast('Failed to start mission', 'error');
             }
         });
 
@@ -1790,6 +1876,23 @@ sys.stdout = StringIO()
             `;
             document.getElementById('celebrationModal').style.display = 'flex';
             playTone('success');
+            launchConfetti();
+        }
+
+        function launchConfetti() {
+            if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+            const colors = ['#7c6cff', '#22d38a', '#ffd54a', '#ff5d7a', '#3fd8ff'];
+            for (let i = 0; i < 90; i++) {
+                const piece = document.createElement('div');
+                piece.className = 'confetti';
+                piece.style.left = `${Math.random() * 100}vw`;
+                piece.style.background = colors[i % colors.length];
+                piece.style.animationDuration = `${1.6 + Math.random() * 1.6}s`;
+                piece.style.animationDelay = `${Math.random() * 0.4}s`;
+                piece.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+                document.body.appendChild(piece);
+                setTimeout(() => piece.remove(), 3800);
+            }
         }
 
         // Validate mission (shared function)
@@ -1853,7 +1956,7 @@ sys.stdout = StringIO()
 
             } catch (error) {
                 console.error('Error validating mission:', error);
-                alert('Error checking code. Please try again.');
+                toast('Error checking code. Please try again.', 'error');
             }
         }
 

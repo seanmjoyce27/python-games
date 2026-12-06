@@ -830,7 +830,9 @@ def validate_mission(mission_id):
         matches = re.findall(pattern, code)
 
         if matches:
-            current_value = matches[0].strip()
+            # Ignore trailing comments like `speed = 5  # Try changing this!`
+            # (a "#" glued to a quote, as in "#ff0000", is a color, not a comment).
+            current_value = re.sub(r'\s+#.*$', '', matches[0]).strip()
             if current_value != old_value and re.match(new_value_pattern, current_value):
                 success = True
                 feedback = validation_criteria.get('success_message', f'Excellent! You changed {var_name}.')
@@ -1242,16 +1244,28 @@ def draw():
 
         # 2. Snake Game
         snake_template = '''# Snake Game
-# Use arrow keys to move the snake
-# Eat the red food to grow!
+# Use arrow keys (or WASD) to move the snake
+# Eat the red apples to grow! Golden apples are worth extra points.
 
 from js import clear_screen, draw_rect, draw_circle, draw_text, document
+from js import draw_round_rect, draw_text_center, set_glow, clear_glow
+from js import spawn_particles, float_text, shake, flash, play_sound
+from js import is_key_pressed, was_key_pressed, save_high_score, get_high_score
 import random
+import math
 
 # Game settings
 GRID_SIZE = 20
 CANVAS_WIDTH = 600
 CANVAS_HEIGHT = 600
+COLS = CANVAS_WIDTH // GRID_SIZE
+ROWS = CANVAS_HEIGHT // GRID_SIZE
+
+# Colors - try your own!
+SNAKE_HEAD = "#5cff8a"
+SNAKE_BODY = "#2ecc71"
+APPLE_COLOR = "#ff4d5e"
+GOLD_COLOR = "#ffd54a"
 
 class Snake:
     def __init__(self):
@@ -1260,9 +1274,20 @@ class Snake:
         self.segments = [(10, 10), (9, 10), (8, 10)]
         self.direction = "right"
         self.speed = 5  # Try changing this!
+        self.turns = []  # Key presses waiting to be used
+
+    def queue_turn(self, new_direction):
+        """Remember a turn so quick key taps never get lost"""
+        opposite = {"up": "down", "down": "up", "left": "right", "right": "left"}
+        last = self.turns[-1] if self.turns else self.direction
+        if new_direction != last and new_direction != opposite[last] and len(self.turns) < 3:
+            self.turns.append(new_direction)
 
     def move(self):
         """Move the snake in the current direction"""
+        if self.turns:
+            self.direction = self.turns.pop(0)
+
         if self.direction == "right":
             self.x += 1
         elif self.direction == "left":
@@ -1276,17 +1301,18 @@ class Snake:
         self.segments.insert(0, (self.x, self.y))
         self.segments.pop()  # Remove tail
 
-    def grow(self):
+    def grow(self, amount=1):
         """Make the snake longer"""
-        tail = self.segments[-1]
-        self.segments.append(tail)
+        for _ in range(amount):
+            tail = self.segments[-1]
+            self.segments.append(tail)
 
     def check_collision(self):
         """Check if snake hit wall or itself"""
         # Wall collision
-        if self.x < 0 or self.x >= CANVAS_WIDTH // GRID_SIZE:
+        if self.x < 0 or self.x >= COLS:
             return True
-        if self.y < 0 or self.y >= CANVAS_HEIGHT // GRID_SIZE:
+        if self.y < 0 or self.y >= ROWS:
             return True
 
         # Self collision
@@ -1296,116 +1322,210 @@ class Snake:
         return False
 
 class Food:
-    def __init__(self):
-        self.x = random.randint(0, (CANVAS_WIDTH // GRID_SIZE) - 1)
-        self.y = random.randint(0, (CANVAS_HEIGHT // GRID_SIZE) - 1)
+    def __init__(self, golden=False):
+        self.golden = golden
+        self.timer = 300  # Golden apples vanish after 5 seconds
+        self.x = random.randint(0, COLS - 1)
+        self.y = random.randint(0, ROWS - 1)
 
     def respawn(self, snake_segments):
         """Place food at random position not on snake"""
         while True:
-            self.x = random.randint(0, (CANVAS_WIDTH // GRID_SIZE) - 1)
-            self.y = random.randint(0, (CANVAS_HEIGHT // GRID_SIZE) - 1)
+            self.x = random.randint(1, COLS - 2)
+            self.y = random.randint(1, ROWS - 2)
             if (self.x, self.y) not in snake_segments:
                 break
+        self.timer = 300
+
+def cell_center(gx, gy):
+    """Turn grid position into pixel position (center of the cell)"""
+    return gx * GRID_SIZE + GRID_SIZE / 2, gy * GRID_SIZE + GRID_SIZE / 2
 
 # Game state
 snake = Snake()
 food = Food()
+food.respawn(snake.segments)
+golden = None
 score = 0
+level = 1
+apples_eaten = 0
+high_score = get_high_score()
+new_record = False
 frame_count = 0
 game_over = False
 game_started = False
 
+def eat(apple):
+    """What happens when the snake eats an apple"""
+    global score, level, apples_eaten
+    cx, cy = cell_center(apple.x, apple.y)
+    if apple.golden:
+        points = 50
+        snake.grow(3)
+        spawn_particles(cx, cy, GOLD_COLOR, 40, 6)
+        flash(GOLD_COLOR, 0.25)
+        play_sound("powerup")
+    else:
+        points = 10 * level
+        snake.grow()
+        spawn_particles(cx, cy, APPLE_COLOR, 18, 4)
+        play_sound("eat")
+    score += points
+    float_text(f"+{points}", cx, cy - 10, GOLD_COLOR if apple.golden else "#ffffff")
+
+    apples_eaten += 1
+    # Every 5 apples you level up and the snake gets faster
+    if apples_eaten % 5 == 0:
+        level += 1
+        float_text(f"LEVEL {level}!", CANVAS_WIDTH / 2, CANVAS_HEIGHT / 2, "#5ee6ff", 40)
+        play_sound("start")
+
 def update():
-    """Update game logic (called every frame)"""
-    global frame_count, score, game_over, game_started
+    """Update game logic (called 60 times per second)"""
+    global frame_count, game_over, game_started, golden, high_score, new_record
+
+    # Steering: queue turns as soon as a key is pressed
+    if was_key_pressed("ArrowRight") or was_key_pressed("d"):
+        snake.queue_turn("right")
+    if was_key_pressed("ArrowLeft") or was_key_pressed("a"):
+        snake.queue_turn("left")
+    if was_key_pressed("ArrowUp") or was_key_pressed("w"):
+        snake.queue_turn("up")
+    if was_key_pressed("ArrowDown") or was_key_pressed("s"):
+        snake.queue_turn("down")
 
     # Check for SPACE to start game
-    from js import is_key_pressed
     if not game_started and not game_over:
-        if is_key_pressed(' '):
+        if is_key_pressed(' ') or snake.turns:
             game_started = True
+            play_sound("start")
         return
 
     if game_over:
         return
 
-    # Move snake based on its speed
     frame_count += 1
+
+    # Golden apple: appears sometimes, disappears if you're too slow
+    if golden is None and random.random() < 0.003:
+        golden = Food(golden=True)
+        golden.respawn(snake.segments)
+    if golden is not None:
+        golden.timer -= 1
+        if golden.timer <= 0:
+            golden = None
+
+    # Move snake based on its speed (it gets faster each level)
     # Higher speed = fewer frames between moves
-    move_delay = max(1, 10 - snake.speed) 
+    move_delay = max(2, 10 - snake.speed - (level - 1) // 2)
     if frame_count % move_delay != 0:
         return
 
-    # Handle keyboard input
-    if is_key_pressed("ArrowRight") and snake.direction != "left":
-        snake.direction = "right"
-    elif is_key_pressed("ArrowLeft") and snake.direction != "right":
-        snake.direction = "left"
-    elif is_key_pressed("ArrowUp") and snake.direction != "down":
-        snake.direction = "up"
-    elif is_key_pressed("ArrowDown") and snake.direction != "up":
-        snake.direction = "down"
-
-    # Move snake
     snake.move()
 
     # Check collision
     if snake.check_collision():
         game_over = True
+        hx, hy = cell_center(snake.segments[1][0], snake.segments[1][1])
+        spawn_particles(hx, hy, SNAKE_HEAD, 60, 7, 4)
+        shake(14)
+        flash("#ff3355", 0.4)
+        play_sound("lose")
+        new_record = score > high_score
+        high_score = save_high_score(score)
         return
 
     # Check if snake ate food
     if snake.x == food.x and snake.y == food.y:
-        snake.grow()
+        eat(food)
         food.respawn(snake.segments)
-        score += 10
+    if golden is not None and snake.x == golden.x and snake.y == golden.y:
+        eat(golden)
+        golden = None
+
+def draw_board():
+    """Checkerboard grass"""
+    draw_rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, "#12301f")
+    for gy in range(ROWS):
+        for gx in range(gy % 2, COLS, 2):
+            draw_rect(gx * GRID_SIZE, gy * GRID_SIZE, GRID_SIZE, GRID_SIZE, "#153823")
+
+def draw_apple(apple, color):
+    cx, cy = cell_center(apple.x, apple.y)
+    pulse = math.sin(frame_count * 0.15) * 1.5
+    # Golden apples blink when they are about to vanish
+    if apple.golden and apple.timer < 90 and apple.timer % 10 < 5:
+        return
+    set_glow(color, 18)
+    draw_circle(cx, cy, GRID_SIZE / 2 - 2 + pulse, color)
+    clear_glow()
+    draw_circle(cx - 3, cy - 3, 3, "#ffffffaa")  # shine
+    draw_rect(cx - 1, cy - GRID_SIZE / 2, 2, 5, "#6b3e1e")  # stem
+
+def draw_snake():
+    count = len(snake.segments)
+    for i in range(count - 1, -1, -1):
+        seg_x, seg_y = snake.segments[i]
+        # Segments shrink a little toward the tail
+        shrink = min(4, i * 4 / max(1, count))
+        size = GRID_SIZE - 2 - shrink
+        offset = (GRID_SIZE - size) / 2
+        color = SNAKE_HEAD if i == 0 else SNAKE_BODY
+        if i == 0:
+            set_glow(SNAKE_HEAD, 12)
+        draw_round_rect(seg_x * GRID_SIZE + offset, seg_y * GRID_SIZE + offset, size, size, 6, color)
+        clear_glow()
+
+    # Eyes look where the snake is going
+    hx, hy = cell_center(snake.segments[0][0], snake.segments[0][1])
+    look = {"right": (1, 0), "left": (-1, 0), "up": (0, -1), "down": (0, 1)}[snake.direction]
+    side = (look[1], look[0])
+    for s in (-1, 1):
+        ex = hx + look[0] * 3 + side[0] * 4 * s
+        ey = hy + look[1] * 3 + side[1] * 4 * s
+        draw_circle(ex, ey, 3, "#ffffff")
+        draw_circle(ex + look[0], ey + look[1], 1.5, "#000000")
 
 def draw():
     """Draw everything (called every frame)"""
-    # Clear screen
     clear_screen()
-
-    # Draw background
-    draw_rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, "#1a1a1a")
+    draw_board()
 
     # Show start screen if game hasn't started
     if not game_started and not game_over:
-        draw_text("SNAKE GAME", 180, 250, "#44ff44", "52px Arial")
-        draw_text("Press SPACE to Start", 180, 320, "#ffffff", "28px Arial")
-        draw_text("Use Arrow Keys to Move", 160, 360, "#888888", "20px Arial")
+        draw_snake()
+        draw_apple(food, APPLE_COLOR)
+        draw_rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, "#00000088")
+        set_glow("#5cff8a", 25)
+        draw_text_center("SNAKE", CANVAS_WIDTH / 2, 230, "#5cff8a", "bold 84px Fredoka, Arial")
+        clear_glow()
+        draw_text_center("Press SPACE or an arrow key", CANVAS_WIDTH / 2, 310, "#ffffff", "26px Fredoka, Arial")
+        draw_text_center("Golden apples = bonus points!", CANVAS_WIDTH / 2, 350, GOLD_COLOR, "20px Fredoka, Arial")
+        draw_text_center(f"Best: {high_score}", CANVAS_WIDTH / 2, 400, "#9aa3d0", "20px Fredoka, Arial")
         return
 
-    # Draw food
-    draw_rect(
-        food.x * GRID_SIZE + 2,
-        food.y * GRID_SIZE + 2,
-        GRID_SIZE - 4,
-        GRID_SIZE - 4,
-        "#ff4444"
-    )
+    draw_apple(food, APPLE_COLOR)
+    if golden is not None:
+        draw_apple(golden, GOLD_COLOR)
+    if not game_over:
+        draw_snake()
 
-    # Draw snake
-    for i, (seg_x, seg_y) in enumerate(snake.segments):
-        color = "#44ff44" if i == 0 else "#33cc33"  # Head is brighter
-        draw_rect(
-            seg_x * GRID_SIZE + 1,
-            seg_y * GRID_SIZE + 1,
-            GRID_SIZE - 2,
-            GRID_SIZE - 2,
-            color
-        )
-
-    # Draw score
-    draw_text(f"Score: {score}", 10, 30, "#ffffff", "24px Arial")
+    # Score bar
+    draw_round_rect(8, 8, 230, 36, 10, "#00000088")
+    draw_text(f"Score: {score}", 20, 33, "#ffffff", "bold 20px Fredoka, Arial")
+    draw_text(f"Lv {level}", 150, 33, "#5ee6ff", "bold 20px Fredoka, Arial")
+    draw_text(f"Best: {max(high_score, score)}", CANVAS_WIDTH - 20, 33, "#9aa3d0", "18px Fredoka, Arial", "right")
 
     # Draw game over message
     if game_over:
-        draw_text("GAME OVER!", 200, 300, "#ff4444", "48px Arial")
-        draw_text(f"Final Score: {score}", 220, 350, "#ffffff", "24px Arial")
+        draw_rect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT, "#000000aa")
+        draw_text_center("GAME OVER", CANVAS_WIDTH / 2, 250, "#ff4d5e", "bold 64px Fredoka, Arial")
+        draw_text_center(f"Final Score: {score}", CANVAS_WIDTH / 2, 310, "#ffffff", "28px Fredoka, Arial")
+        if new_record:
+            draw_text_center("NEW HIGH SCORE!", CANVAS_WIDTH / 2, 355, GOLD_COLOR, "bold 26px Fredoka, Arial")
 
 # TODO: Try changing the speed variable in the Snake class
-# TODO: Try changing the colors of the snake or food
+# TODO: Try changing SNAKE_HEAD and SNAKE_BODY to new colors
 # TODO: Can you make the snake start even longer?
 '''
 
@@ -1961,7 +2081,7 @@ def draw():
         draw_text("YOU WIN!", 200, CANVAS_HEIGHT // 2, "#44ff44", "52px Arial")
         draw_text(f"Final Score: {score}", 200, CANVAS_HEIGHT // 2 + 60, "#ffffff", "28px Arial")
 
-# TODO: Add more alien rows (change range(5) to range(7))
+# TODO: Add more alien rows (make the rows range bigger)
 # TODO: Make aliens move faster (change alien_speed)
 # TODO: Add power-ups that drop from defeated aliens
 # TODO: Add shields for the player to hide behind
@@ -1993,6 +2113,7 @@ class Player:
         self.y = 1
         self.moves = 0
         self.last_move = 0  # Prevent too-fast movement
+        self.color = "#4444ff"  # Player color - pick your favorite!
 
     def can_move(self, dx, dy, maze_grid):
         """Check if move is valid"""
@@ -2125,7 +2246,7 @@ def draw():
     # Draw player
     player_x = player.x * CELL_SIZE
     player_y = player.y * CELL_SIZE
-    draw_rect(player_x + 8, player_y + 8, CELL_SIZE - 16, CELL_SIZE - 16, "#4444ff")
+    draw_rect(player_x + 8, player_y + 8, CELL_SIZE - 16, CELL_SIZE - 16, player.color)
 
     # Draw stats
     draw_text(f"Moves: {player.moves}", 10, CANVAS_HEIGHT - 20, "#ffffff", "20px Arial")
@@ -2516,7 +2637,7 @@ def draw():
             'difficulty': "intermediate",
             'validation_type': "code_pattern",
             'validation_data': json.dumps({
-                'pattern': r'self\.segments\s*=\s*\[[^\]]*,\s*[^\]]*,\s*[^\]]*,\s*[^\]]*,',
+                'pattern': r'self\.segments\s*=\s*\[\s*(?:\([^)]*\)\s*,\s*){4,}\(',
                 'success_message': 'Excellent! Your snake now starts longer. That makes the game harder!',
                 'failure_message': 'Add more coordinate tuples to the segments list. Each one is like (x, y).'
             }),
@@ -2785,7 +2906,7 @@ def draw():
             'difficulty': "intermediate",
             'validation_type': "code_pattern",
             'validation_data': json.dumps({
-                'pattern': r'3.*3',
+                'pattern': r'(?s)\[1,[^\]]*\b3\b(?:[^\]]*\b3\b|.*\[1,[^\]]*\b3\b)',
                 'success_message': 'More gold for the adventurer! You\'ve hidden a new treasure.',
                 'failure_message': 'Change one of the 0s in the grid to a 3 to add a treasure.'
             }),
@@ -2804,7 +2925,7 @@ def draw():
             'validation_data': json.dumps({
                 'variable': 'color',
                 'old_value': '"#4444ff"',
-                'new_value_pattern': r'["\'#]\w+',
+                'new_value_pattern': r'["\']?#?\w+',
                 'success_message': 'Looking sharp! Your player has a new style.',
                 'failure_message': 'Find the color "#4444ff" and change it to something else.'
             }),
@@ -3632,7 +3753,7 @@ def draw():
             'difficulty': "intermediate",
             'validation_type': "code_pattern",
             'validation_data': json.dumps({
-                'pattern': r'max\(GRID_H\s*//\s*[^3]',
+                'pattern': r'max\(GRID_H\s*//\s*(?!3\b)\d',
                 'success_message': 'Wow! The terrain looks completely different now. Every world is unique!',
                 'failure_message': 'Change the GRID_H // 3 value in the height clamping to reshape the terrain.'
             }),
